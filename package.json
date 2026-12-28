@@ -1,0 +1,15 @@
+{
+  "name": "foodbridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FoodBridge – Smart Food Waste & Surplus Redistribution Platform",
+  "scripts": {
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix server run prisma:generate && npm --prefix client run build",
+    "build:client": "npm --prefix client run build",
+    "db:migrate": "npm --prefix server run db:migrate",
+    "db:seed": "npm --prefix server run db:seed",
+    "test:server": "npm --prefix server test"
+  }
+}

@@ -1,0 +1,302 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  DONOR
+  RECEIVER
+  ADMIN
+}
+
+enum OrganizationType {
+  RESTAURANT
+  HOTEL
+  BAKERY
+  SUPERMARKET
+  COLLEGE_CANTEEN
+  NGO
+  FOOD_BANK
+  COMMUNITY_ORG
+  PLATFORM
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+enum FoodCategory {
+  COOKED_MEALS
+  BAKERY
+  FRUITS
+  VEGETABLES
+  PRODUCE
+  DAIRY
+  PACKAGED
+  BEVERAGES
+  FROZEN
+  OTHER
+}
+
+enum DonationUnit {
+  KG
+  GRAMS
+  MEALS
+  PORTIONS
+  BOXES
+  LITERS
+  ITEMS
+}
+
+enum DonationStatus {
+  AVAILABLE
+  PARTIALLY_RESERVED
+  FULLY_RESERVED
+  RESERVED
+  COMPLETED
+  EXPIRED
+  CANCELLED
+}
+
+enum ReservationStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+  PICKED_UP
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+}
+
+enum PickupStatus {
+  SCHEDULED
+  IN_PROGRESS
+  IN_TRANSIT
+  ARRIVED
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum ReportReason {
+  FOOD_SAFETY
+  INACCURATE_LISTING
+  FAKE_ORGANIZATION
+  MISSED_PICKUP
+  NO_SHOW
+  MISCONDUCT
+  SPAM
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+model User {
+  id                 String             @id @default(uuid()) @db.Uuid
+  name               String             @db.VarChar(120)
+  email              String             @unique @db.VarChar(255)
+  passwordHash       String             @map("password_hash") @db.VarChar(255)
+  phone              String             @db.VarChar(30)
+  role               UserRole
+  organizationName         String             @map("organization_name") @db.VarChar(160)
+  organizationType         OrganizationType   @map("organization_type")
+  verificationStatus       VerificationStatus @default(PENDING) @map("verification_status")
+  verificationDocumentUrl  String?            @map("verification_document_url") @db.VarChar(500)
+  verificationDocumentName String?            @map("verification_document_name") @db.VarChar(255)
+  verificationNote         String?            @map("verification_note") @db.Text
+  deletedAt                DateTime?          @map("deleted_at") @db.Timestamptz(6)
+  createdAt                DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  addresses       Address[]
+  donations       Donation[]     @relation("DonorDonations")
+  reservations    Reservation[]  @relation("ReceiverReservations")
+  reviewsWritten  Review[]       @relation("ReviewsWritten")
+  reviewsReceived Review[]       @relation("ReviewsReceived")
+  notifications   Notification[]
+  reportsFiled    Report[]       @relation("ReportsFiled")
+  auditLogs       AuditLog[]     @relation("ActorAuditLogs")
+
+  @@index([role, verificationStatus])
+  @@index([createdAt])
+  @@map("users")
+}
+
+model Address {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  address   String   @db.VarChar(300)
+  city      String   @db.VarChar(100)
+  latitude  Decimal  @db.Decimal(9, 6)
+  longitude Decimal  @db.Decimal(9, 6)
+  isPrimary Boolean  @default(true) @map("is_primary")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  donations Donation[] @relation("PickupAddress")
+
+  @@index([userId])
+  @@index([city])
+  @@index([latitude, longitude])
+  @@map("addresses")
+}
+
+model Donation {
+  id              String         @id @default(uuid()) @db.Uuid
+  donorId         String         @map("donor_id") @db.Uuid
+  title           String         @db.VarChar(160)
+  description     String         @db.Text
+  foodCategory    FoodCategory   @map("food_category")
+  imageUrl        String?        @map("image_url") @db.VarChar(500)
+  quantity        Decimal        @db.Decimal(10, 2)
+  unit            DonationUnit
+  preparedAt      DateTime       @map("prepared_at") @db.Timestamptz(6)
+  expiryAt        DateTime       @map("expiry_at") @db.Timestamptz(6)
+  pickupDeadline  DateTime       @map("pickup_deadline") @db.Timestamptz(6)
+  pickupAddressId String         @map("pickup_address_id") @db.Uuid
+  isPublished     Boolean        @default(true) @map("is_published")
+  status          DonationStatus @default(AVAILABLE)
+  deletedAt       DateTime?      @map("deleted_at") @db.Timestamptz(6)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  donor         User          @relation("DonorDonations", fields: [donorId], references: [id], onDelete: Restrict)
+  pickupAddress Address       @relation("PickupAddress", fields: [pickupAddressId], references: [id], onDelete: Restrict)
+  reservations  Reservation[]
+  reviews       Review[]
+  reports       Report[]
+
+  @@index([donorId])
+  @@index([donorId, status])
+  @@index([status])
+  @@index([expiryAt])
+  @@index([pickupDeadline])
+  @@index([status, expiryAt])
+  @@index([isPublished, status, expiryAt])
+  @@index([foodCategory, isPublished, status])
+  @@index([foodCategory, status])
+  @@index([pickupAddressId])
+  @@index([createdAt])
+  @@map("donations")
+}
+
+model Reservation {
+  id               String            @id @default(uuid()) @db.Uuid
+  donationId       String            @map("donation_id") @db.Uuid
+  receiverId       String            @map("receiver_id") @db.Uuid
+  reservedQuantity Decimal           @map("reserved_quantity") @db.Decimal(10, 2)
+  status           ReservationStatus @default(PENDING)
+  reservedAt       DateTime          @default(now()) @map("reserved_at") @db.Timestamptz(6)
+
+  donation Donation @relation(fields: [donationId], references: [id], onDelete: Cascade)
+  receiver User     @relation("ReceiverReservations", fields: [receiverId], references: [id], onDelete: Restrict)
+  pickup   Pickup?
+
+  @@index([donationId, status])
+  @@index([receiverId])
+  @@index([receiverId, status])
+  @@index([status])
+  @@index([reservedAt])
+  @@map("reservations")
+}
+
+model Pickup {
+  id                   String       @id @default(uuid()) @db.Uuid
+  reservationId        String       @unique @map("reservation_id") @db.Uuid
+  scheduledAt          DateTime     @map("scheduled_at") @db.Timestamptz(6)
+  completedAt          DateTime?    @map("completed_at") @db.Timestamptz(6)
+  pickupStatus         PickupStatus @default(SCHEDULED) @map("pickup_status")
+  confirmationCode     String       @unique @map("confirmation_code") @db.VarChar(64)
+  confirmationCodeHash String?      @map("confirmation_code_hash") @db.VarChar(128)
+  confirmationCodeHint String?      @map("confirmation_code_hint") @db.VarChar(16)
+  notes                String?      @db.Text
+
+  reservation Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+
+  @@index([pickupStatus])
+  @@index([pickupStatus, scheduledAt])
+  @@map("pickups")
+}
+
+model Review {
+  id             String   @id @default(uuid()) @db.Uuid
+  reviewerId     String   @map("reviewer_id") @db.Uuid
+  reviewedUserId String   @map("reviewed_user_id") @db.Uuid
+  donationId     String   @map("donation_id") @db.Uuid
+  rating         Int
+  comment        String?  @db.Text
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  reviewer     User     @relation("ReviewsWritten", fields: [reviewerId], references: [id], onDelete: Cascade)
+  reviewedUser User     @relation("ReviewsReceived", fields: [reviewedUserId], references: [id], onDelete: Cascade)
+  donation     Donation @relation(fields: [donationId], references: [id], onDelete: Cascade)
+
+  @@unique([reviewerId, donationId])
+  @@index([reviewedUserId, createdAt])
+  @@index([donationId])
+  @@map("reviews")
+}
+
+model Notification {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  title     String   @db.VarChar(160)
+  message   String   @db.Text
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@map("notifications")
+}
+
+model Report {
+  id             String       @id @default(uuid()) @db.Uuid
+  reporterId     String       @map("reporter_id") @db.Uuid
+  donationId     String       @map("donation_id") @db.Uuid
+  reason         ReportReason
+  description    String       @db.Text
+  status         ReportStatus @default(OPEN)
+  resolutionNote String?      @map("resolution_note") @db.Text
+  resolvedAt     DateTime?    @map("resolved_at") @db.Timestamptz(6)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  reporter User     @relation("ReportsFiled", fields: [reporterId], references: [id], onDelete: Cascade)
+  donation Donation @relation(fields: [donationId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([donationId])
+  @@index([reporterId])
+  @@map("reports")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String   @db.VarChar(80)
+  entityType String   @map("entity_type") @db.VarChar(60)
+  entityId   String   @map("entity_id") @db.VarChar(64)
+  metadata   Json?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actor User? @relation("ActorAuditLogs", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
